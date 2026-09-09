@@ -1,7 +1,7 @@
-const { model } = require("mongoose");
+﻿const { model } = require("mongoose");
 
 const {OrdersSchema} = require('../schemas/OrdersSchema');
 
-const OrderModel = new model("orders",OrdersSchema);
+const OrdersModel = new model("order",OrdersSchema);
 
 module.exports = { OrdersModel };
