@@ -192,6 +192,3 @@ export const positions = [
   },
 ];
 
-
-
-

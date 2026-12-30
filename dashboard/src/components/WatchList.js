@@ -1,150 +1,192 @@
-
-import React, { useState, useContext } from "react";
-
+import React, { useEffect, useMemo, useState, useContext } from "react";
 import GeneralContext from "./GeneralContext";
+import { watchlist as initialWatchlist } from "../data/data";
 
-import { Tooltip, Grow } from "@mui/material";
+function makeSpark(seedPrice, isDown) {
+  const pts = [];
+  let v = seedPrice * (isDown ? 1.008 : 0.992);
+  for (let i = 0; i < 8; i++) {
+    const step = (Math.random() - (isDown ? 0.58 : 0.42)) * seedPrice * 0.004;
+    v = i === 7 ? seedPrice : v + step;
+    pts.push(v);
+  }
+  return pts;
+}
 
-import {
-  BarChartOutlined,
-  KeyboardArrowDown,
-  KeyboardArrowUp,
-  MoreHoriz,
-} from "@mui/icons-material";
-
-import { watchlist } from "../data/data";
-import { DoughnutChart } from "./DoughnoutChart";
-
-const labels = watchlist.map((subArray) => subArray["name"]);
-
-const WatchList = () => {
-  const data = {
-    labels,
-    datasets: [
-      {
-        label: "Price",
-        data: watchlist.map((stock) => stock.price),
-        backgroundColor: [
-          "rgba(255, 99, 132, 0.5)",
-          "rgba(54, 162, 235, 0.5)",
-          "rgba(255, 206, 86, 0.5)",
-          "rgba(75, 192, 192, 0.5)",
-          "rgba(153, 102, 255, 0.5)",
-          "rgba(255, 159, 64, 0.5)",
-        ],
-        borderColor: [
-          "rgba(255, 99, 132, 1)",
-          "rgba(54, 162, 235, 1)",
-          "rgba(255, 206, 86, 1)",
-          "rgba(75, 192, 192, 1)",
-          "rgba(153, 102, 255, 1)",
-          "rgba(255, 159, 64, 1)",
-        ],
-        borderWidth: 1,
-      },
-    ],
-  };
-
+const MiniSpark = ({ values, positive }) => {
+  const w = 48;
+  const h = 18;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const d = values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * w;
+      const y = h - 2 - ((v - min) / span) * (h - 4);
+      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
 
   return (
-    <div className="watchlist-container">
-      <div className="search-container">
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+      <path
+        d={d}
+        fill="none"
+        stroke={positive ? "#34d399" : "#f87171"}
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.82"
+      />
+    </svg>
+  );
+};
+
+const WatchList = () => {
+  const [stocks, setStocks] = useState(
+    initialWatchlist.map((s) => {
+      const pctNum = parseFloat(String(s.percent).replace("%", "")) || 0;
+      return {
+        ...s,
+        pctNum,
+        history: makeSpark(s.price, s.isDown),
+      };
+    })
+  );
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setStocks((prev) =>
+        prev.map((s) => {
+          const drift = (Math.random() - 0.49) * 0.0018;
+          const nextPrice = Math.max(10, Number((s.price * (1 + drift)).toFixed(2)));
+          const nextPct = Number((s.pctNum + drift * 100).toFixed(2));
+          return {
+            ...s,
+            price: nextPrice,
+            pctNum: nextPct,
+            percent: `${nextPct >= 0 ? "+" : ""}${nextPct.toFixed(2)}%`,
+            isDown: nextPct < 0,
+            history: [...s.history.slice(-7), nextPrice],
+          };
+        })
+      );
+    }, 2600);
+    return () => clearInterval(id);
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return stocks;
+    return stocks.filter((s) => s.name.toLowerCase().includes(q));
+  }, [stocks, query]);
+
+  const upCount = stocks.filter((s) => !s.isDown).length;
+  const downCount = stocks.length - upCount;
+  const upPct = stocks.length > 0 ? (upCount / stocks.length) * 100 : 50;
+
+  return (
+    <aside className="watchlist-container">
+      <div className="search-box">
         <input
           type="text"
           name="search"
           id="search"
-          placeholder="Search eg:infy, bse, nifty fut weekly, gold mcx"
-          className="search"
+          placeholder="Search symbols..."
+          className="search-input"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
         />
-        <span className="counts"> {watchlist.length} / 50</span>
+        <span className="search-count">{filtered.length}/50</span>
       </div>
 
-      <ul className="list">
-        {watchlist.map((stock, index) => {
-          return <WatchListItem stock={stock} key={index} />;
-        })}
-      </ul>
+      <div className="watchlist-head">
+        <span>Instrument</span>
+        <span>LTP</span>
+      </div>
 
-      <DoughnutChart data={data} />
-    </div>
+      <div className="watchlist-scroll">
+        <ul className="wl-list">
+          {filtered.map((stock) => (
+            <WatchListItem stock={stock} key={stock.name} />
+          ))}
+        </ul>
+        {filtered.length === 0 && (
+          <div style={{ padding: 24, textAlign: "center", color: "var(--text-muted)", fontSize: "0.82rem" }}>
+            No symbols match &ldquo;{query}&rdquo;
+          </div>
+        )}
+      </div>
+
+      {/* Quiet luxury Market Breadth footer (replaces rainbow doughnut) */}
+      <div className="wl-footer">
+        <div className="wl-breadth-top">
+          <span>MARKET BREADTH</span>
+          <span>
+            <span className="up">{upCount}</span> / <span className="down">{downCount}</span>
+          </span>
+        </div>
+        <div className="wl-breadth-bar">
+          <div className="wl-breadth-up" style={{ width: `${upPct}%` }} />
+          <div className="wl-breadth-down" style={{ width: `${100 - upPct}%` }} />
+        </div>
+        <div className="wl-status-row">
+          <span>NSE · BSE</span>
+          <span className="wl-live-tag">
+            <span className="live-dot" />
+            LIVE
+          </span>
+        </div>
+      </div>
+    </aside>
   );
 };
 
 export default WatchList;
 
 const WatchListItem = ({ stock }) => {
-  const [showWatchlistActions, setShowWatchlistActions] = useState(false);
-
-  const handleMouseEnter = () => {
-    setShowWatchlistActions(true);
-  };
-
-  const handleMouseLeave = () => {
-    setShowWatchlistActions(false);
-  };
+  const [hovered, setHovered] = useState(false);
+  const { openBuyWindow } = useContext(GeneralContext);
 
   return (
-    <li onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
-      <div className="item">
-        <p className={stock.isDown ? "down" : "up"}>{stock.name}</p>
-        <div className="itemInfo">
-          <span className="percent">{stock.percent}</span>
-          {stock.isDown ? (
-            <KeyboardArrowDown className="down" />
-          ) : (
-            <KeyboardArrowUp className="down" />
-          )}
-          <span className="price">{stock.price}</span>
-        </div>
+    <li
+      className="wl-row"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <div className="wl-left">
+        <span className="wl-sym">{stock.name}</span>
+        <span className="wl-exch">NSE</span>
       </div>
-      {showWatchlistActions && <WatchListActions uid={stock.name} />}
+
+      <div className="wl-mid">
+        <MiniSpark values={stock.history} positive={!stock.isDown} />
+      </div>
+
+      <div className="wl-right">
+        <span className="wl-price">{stock.price.toFixed(2)}</span>
+        <span className={`wl-pct ${stock.isDown ? "down" : "up"}`}>{stock.percent}</span>
+      </div>
+
+      {hovered && (
+        <div className="wl-actions">
+          <button
+            type="button"
+            className="action-btn buy"
+            onClick={() => openBuyWindow(stock.name, "BUY", stock.price)}
+          >
+            Buy
+          </button>
+          <button
+            type="button"
+            className="action-btn sell"
+            onClick={() => openBuyWindow(stock.name, "SELL", stock.price)}
+          >
+            Sell
+          </button>
+        </div>
+      )}
     </li>
-  );
-};
-
-const WatchListActions = ({ uid }) => {
-  const generalContext = useContext(GeneralContext);
-
-  const handleBuyClick = () => {
-    generalContext.openBuyWindow(uid);
-  };
-
-  return (
-    <span className="actions">
-      <span>
-        <Tooltip
-          title="Buy (B)"
-          placement="top"
-          arrow
-          TransitionComponent={Grow}
-          onClick={handleBuyClick}
-        >
-          <button className="buy">Buy</button>
-        </Tooltip>
-        <Tooltip
-          title="Sell (S)"
-          placement="top"
-          arrow
-          TransitionComponent={Grow}
-        >
-          <button className="sell">Sell</button>
-        </Tooltip>
-        <Tooltip
-          title="Analytics (A)"
-          placement="top"
-          arrow
-          TransitionComponent={Grow}
-        >
-          <button className="action">
-            <BarChartOutlined className="icon" />
-          </button>
-        </Tooltip>
-        <Tooltip title="More" placement="top" arrow TransitionComponent={Grow}>
-          <button className="action">
-            <MoreHoriz className="icon" />
-          </button>
-        </Tooltip>
-      </span>
-    </span>
   );
 };

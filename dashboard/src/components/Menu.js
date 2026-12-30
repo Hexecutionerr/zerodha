@@ -1,98 +1,104 @@
-﻿import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 
-import { Link } from "react-router-dom";
+const NAV_ITEMS = [
+  { to: "/", label: "Dashboard" },
+  { to: "/orders", label: "Orders" },
+  { to: "/holdings", label: "Holdings" },
+  { to: "/positions", label: "Positions" },
+  { to: "/funds", label: "Funds" },
+  { to: "/apps", label: "Apps" },
+];
 
 const Menu = () => {
-  const [selectedMenu, setSelectedMenu] = useState(0);
-  const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
+  const { pathname } = useLocation();
+  const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  const handleMenuClick = (index) => {
-    setSelectedMenu(index);
+  const user = useMemo(() => {
+    try {
+      const raw = localStorage.getItem("user");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const displayName = user?.name || "Trader";
+  const initials = displayName
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  const handleLogout = () => {
+    localStorage.removeItem("user");
+    window.location.href = "http://localhost:3000/signup";
   };
-
-  const handleProfileClick = () => {
-    setIsProfileDropdownOpen(!isProfileDropdownOpen);
-  };
-
-  const menuClass = "menu";
-  const activeMenuClass = "menu selected";
 
   return (
     <div className="menu-container">
-      <img src="logo.png" style={{ width: "50px" }} alt="Logo" />
+      <Link to="/" className="brand-lockup">
+        <span className="brand-mark" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+            <path d="M4 17L12 5L20 17H15L12 12L9 17H4Z" fill="#fff" />
+          </svg>
+        </span>
+        <span>
+          KITE <span style={{ color: "#4f9bff", fontWeight: 500, fontSize: "0.75rem" }}>PRO</span>
+        </span>
+      </Link>
+
       <div className="menus">
         <ul>
-          <li>
-            <Link
-              style={{ textDecoration: "none" }}
-              to="/"
-              onClick={() => handleMenuClick(0)}
-            >
-              <p className={selectedMenu === 0 ? activeMenuClass : menuClass}>
-                Dashboard
-              </p>
-            </Link>
-          </li>
-          <li>
-            <Link
-              style={{ textDecoration: "none" }}
-              to="/orders"
-              onClick={() => handleMenuClick(1)}
-            >
-              <p className={selectedMenu === 1 ? activeMenuClass : menuClass}>
-                Orders
-              </p>
-            </Link>
-          </li>
-          <li>
-            <Link
-              style={{ textDecoration: "none" }}
-              to="/holdings"
-              onClick={() => handleMenuClick(2)}
-            >
-              <p className={selectedMenu === 2 ? activeMenuClass : menuClass}>
-                Holdings
-              </p>
-            </Link>
-          </li>
-          <li>
-            <Link
-              style={{ textDecoration: "none" }}
-              to="/positions"
-              onClick={() => handleMenuClick(3)}
-            >
-              <p className={selectedMenu === 3 ? activeMenuClass : menuClass}>
-                Positions
-              </p>
-            </Link>
-          </li>
-          <li>
-            <Link
-              style={{ textDecoration: "none" }}
-              to="/funds"
-              onClick={() => handleMenuClick(4)}
-            >
-              <p className={selectedMenu === 4 ? activeMenuClass : menuClass}>
-                Funds
-              </p>
-            </Link>
-          </li>
-          <li>
-            <Link
-              style={{ textDecoration: "none" }}
-              to="/apps"
-              onClick={() => handleMenuClick(5)}
-            >
-              <p className={selectedMenu === 5 ? activeMenuClass : menuClass}>
-                Apps 
-              </p>
-            </Link>
-          </li>
+          {NAV_ITEMS.map((item) => {
+            const active = pathname === item.to;
+            return (
+              <li key={item.to}>
+                <Link to={item.to} className={`menu-link ${active ? "selected" : ""}`}>
+                  {item.label}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
-        <hr />
-        <div className="profile" onClick={handleProfileClick}>
-          <div className="avatar">ZU</div>
-          <p className="username">USERID</p>
+
+        <div className="nav-divider" />
+
+        <div className="profile-wrap">
+          <div className="profile" onClick={() => setDropdownOpen((v) => !v)}>
+            <div className="avatar">{initials || "ZU"}</div>
+            <span className="username">{displayName}</span>
+          </div>
+
+          {dropdownOpen && (
+            <div className="profile-dropdown">
+              <div style={{ padding: "8px 12px 10px", borderBottom: "1px solid var(--border-subtle)", marginBottom: 4 }}>
+                <div style={{ fontSize: "0.84rem", fontWeight: 600, color: "#fff" }}>{displayName}</div>
+                <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                  {user?.email || "kite-demo@zerodha.in"}
+                </div>
+              </div>
+              <Link
+                to="/funds"
+                className="profile-dropdown-item"
+                onClick={() => setDropdownOpen(false)}
+              >
+                Funds &amp; Margin <span>₹</span>
+              </Link>
+              <a href="http://localhost:3000" className="profile-dropdown-item">
+                Back to Website <span>↗</span>
+              </a>
+              <button
+                type="button"
+                className="profile-dropdown-item"
+                style={{ color: "var(--loss)" }}
+                onClick={handleLogout}
+              >
+                Sign out <span>→</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

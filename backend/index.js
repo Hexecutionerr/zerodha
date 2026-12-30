@@ -99,7 +99,7 @@ const connectDB = async () => {
   }
 };
 
-app.listen(PORT, async () => {  
-  console.log(`App started on port ${PORT}`);   
+app.listen(PORT, async () => {
+  console.log(`App started on port ${PORT}`);
   await connectDB();
 });

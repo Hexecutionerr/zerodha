@@ -1,94 +1,141 @@
-﻿import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import { VerticalGraph } from './VerticalGraph';
+import React, { useState, useEffect, useMemo } from "react";
+import axios from "axios";
+import { holdings as fallbackHoldings } from "../data/data";
+import { VerticalGraph } from "./VerticalGraph";
 
-  const Holdings = () => {
-    const [allHoldings, setAllHoldings] = useState([]);
+const Holdings = () => {
+  const [allHoldings, setAllHoldings] = useState(fallbackHoldings);
 
-    useEffect(()=>{
-      axios.get("http://localhost:3002/allHoldings").then((res) =>{
-        setAllHoldings(res.data);
+  useEffect(() => {
+    axios
+      .get("http://localhost:3002/allHoldings")
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          setAllHoldings(res.data);
+        }
+      })
+      .catch(() => {
+        // use local fallback
       });
-    }, []);
-  
-  const labels = allHoldings.map((subArray) => subArray["name"]);
+  }, []);
 
-  const data = {
-    labels,
-    datasets: [
-   {
-      label: 'Stock Price',
-      data: allHoldings.map((stock) => stock.price),
-      backgroundColor: 'rgba(53, 162, 235, 0.5)',
-    },
-    ]
-  }
+  const totals = useMemo(() => {
+    const investment = allHoldings.reduce((acc, s) => acc + s.avg * s.qty, 0);
+    const current = allHoldings.reduce((acc, s) => acc + s.price * s.qty, 0);
+    const pnl = current - investment;
+    const pct = investment > 0 ? (pnl / investment) * 100 : 0;
+    return { investment, current, pnl, pct };
+  }, [allHoldings]);
+
+  const data = useMemo(
+    () => ({
+      labels: allHoldings.map((s) => s.name),
+      datasets: [
+        {
+          label: "Current Value (₹)",
+          data: allHoldings.map((s) => Number((s.price * s.qty).toFixed(2))),
+          backgroundColor: "rgba(79, 155, 255, 0.72)",
+          borderRadius: 6,
+        },
+        {
+          label: "Invested (₹)",
+          data: allHoldings.map((s) => Number((s.avg * s.qty).toFixed(2))),
+          backgroundColor: "rgba(0, 208, 156, 0.48)",
+          borderRadius: 6,
+        },
+      ],
+    }),
+    [allHoldings]
+  );
+
+  const isProfit = totals.pnl >= 0;
 
   return (
     <>
-      <h3 className='title'> Holdings({allHoldings.length})</h3>
-      <div className='order-table'>
-        <table>
-          <thead>
-            <tr>
-              <th>Instrument</th>
-              <th>Qty.</th>
-              <th>Avg. cost</th>
-              <th>LTP</th>
-              <th>Cur. val</th>
-              <th>P&L</th>
-              <th>Net chg.</th>
-              <th>Day chg.</th>
-            </tr>
-          </thead>
-          <tbody>
-            {allHoldings.map((stock, index) => {
-              const curValue = stock.price * stock.qty;
-              const isProfit = curValue - stock.avg * stock.qty >= 0.0;
-              const profClass = isProfit ? "profit" : "loss";
-              const dayClass = stock.isLoss ? "loss" : "profit";
-
-          return(
-            <tr key={index}>
-              <td>{stock.name}</td>
-              <td>{stock.qty}</td>
-              <td>{stock.avg.toFixed(2)}</td>
-              <td>{stock.price.toFixed(2)}</td>
-              <td>{curValue.toFixed(2)}</td>
-              <td className={profClass}>
-                {(curValue - stock.avg * stock.qty).toFixed(2)}</td>
-              <td className={profClass}>{stock.net}</td>
-              <td className={dayClass}>{stock.day}</td>
-            </tr>
-          );
-
-             })}
-          </tbody>
-        </table>
-      </div>
-      <div className="row">
-        <div className="col">
-          <h5>
-            29,875.<span>55</span>{" "}
-          </h5>
-          <p>Total investment</p>
-        </div>
-        <div className="col">
-          <h5>
-            31,428.<span>95</span>{" "}
-          </h5>
-          <p>Current value</p>
-        </div>
-        <div className="col">
-          <h5>1,553.40 (+5.20%)</h5>
-          <p>P&L</p>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Holdings ({allHoldings.length})</h1>
+          <p className="page-subtitle">Long-term CNC equity investments in your Demat account.</p>
         </div>
       </div>
-      <VerticalGraph data={data} />
+
+      <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+        <div className="pro-card">
+          <div className="kpi-label">Total Investment</div>
+          <div className="kpi-value">
+            ₹{totals.investment.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+        </div>
+        <div className="pro-card">
+          <div className="kpi-label">Current Value</div>
+          <div className="kpi-value">
+            ₹{totals.current.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+        </div>
+        <div className="pro-card">
+          <div className="kpi-label">Total P&amp;L</div>
+          <div className={`kpi-value ${isProfit ? "up" : "down"}`}>
+            {isProfit ? "+" : ""}₹{totals.pnl.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <div className="kpi-meta">
+            <span className={`badge-soft ${isProfit ? "badge-up" : "badge-down"}`}>
+              {isProfit ? "+" : ""}
+              {totals.pct.toFixed(2)}%
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="pro-card" style={{ marginBottom: 22 }}>
+        <div className="table-wrap">
+          <table className="pro-table">
+            <thead>
+              <tr>
+                <th>Instrument</th>
+                <th>Qty.</th>
+                <th>Avg. Cost</th>
+                <th>LTP</th>
+                <th>Cur. Val</th>
+                <th>P&amp;L</th>
+                <th>Net Chg.</th>
+                <th>Day Chg.</th>
+              </tr>
+            </thead>
+            <tbody>
+              {allHoldings.map((stock, index) => {
+                const curValue = stock.price * stock.qty;
+                const pnl = curValue - stock.avg * stock.qty;
+                const up = pnl >= 0;
+                return (
+                  <tr key={stock.name || index}>
+                    <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>{stock.name}</td>
+                    <td className="mono">{stock.qty}</td>
+                    <td className="mono">₹{stock.avg.toFixed(2)}</td>
+                    <td className="mono">₹{stock.price.toFixed(2)}</td>
+                    <td className="mono">₹{curValue.toFixed(2)}</td>
+                    <td className={`mono ${up ? "up" : "down"}`}>
+                      {up ? "+" : ""}₹{pnl.toFixed(2)}
+                    </td>
+                    <td>
+                      <span className={`badge-soft ${up ? "badge-up" : "badge-down"}`}>{stock.net}</span>
+                    </td>
+                    <td className={`mono ${stock.isLoss ? "down" : "up"}`}>{stock.day}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="pro-card">
+        <div className="kpi-label" style={{ marginBottom: 12 }}>Invested vs Current Value by Instrument</div>
+        <div style={{ height: 280 }}>
+          <VerticalGraph data={data} />
+        </div>
+      </div>
     </>
   );
-
 };
-
 
 export default Holdings;
